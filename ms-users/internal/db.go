@@ -14,19 +14,40 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// errInvalidToken is returned when the auth provider rejects a token without
-// giving its own error, so callers never mistake a rejected token for success.
-var errInvalidToken = errors.New("invalid auth token")
+var (
+	// ErrUnauthorized means the token is missing, invalid, or belongs to no user.
+	ErrUnauthorized = errors.New("unauthorized")
+	// ErrForbidden means the token is valid but not for the user being acted on.
+	ErrForbidden = errors.New("forbidden")
+	// ErrEmailTaken means the email is already registered to a different UID.
+	ErrEmailTaken = errors.New("email already registered to another account")
+)
 
-// checkToken wraps tokenVerifier.VerifyToken and always returns a non-nil
-// error when the token is not valid.
-func checkToken(auth tokenVerifier, token string) error {
-	ok, err := auth.VerifyToken(token)
+// tokenUID verifies a token and returns the UID it was issued to. It always
+// returns ErrUnauthorized (wrapping the provider's error) when the token is
+// not valid, so a rejected token can never be mistaken for success.
+func tokenUID(auth tokenVerifier, token string) (string, error) {
+	if token == "" {
+		return "", ErrUnauthorized
+	}
+	uid, err := auth.VerifyToken(token)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrUnauthorized, err)
+	}
+	if uid == "" {
+		return "", ErrUnauthorized
+	}
+	return uid, nil
+}
+
+// checkTokenFor verifies that token is valid and was issued to uid.
+func checkTokenFor(auth tokenVerifier, token string, uid string) error {
+	tokenUid, err := tokenUID(auth, token)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return errInvalidToken
+	if tokenUid != uid {
+		return ErrForbidden
 	}
 	return nil
 }
@@ -38,6 +59,8 @@ type UserRepository interface {
 	GetAdmins() ([]AppUser, error)
 	GetAdmin(id string) (AppUser, error)
 	GetUserByUID(uid string) (User, error)
+	Authenticate(token string) (User, error)
+	CountAdmins() (int64, error)
 	DeleteUser(id string) error
 	UpdateToken(uid string, token string, notifToken string) (int, error)
 	UpdateUserDB(u UserUpdate, id string) error
@@ -91,13 +114,24 @@ func InitializeDB(dbUri string) (*mongo.Client, error) {
 }
 
 func (repo *UserService) InsertUser(u User) (string, error) {
-	// Upsert User. If token or email or UID exist, it updates it. Else, it inserts it
-	if err := checkToken(repo.auth, u.Token); err != nil {
-		return "HTTP401", err
+	// Upsert the user by UID. The token must have been issued to that UID, so
+	// nobody can create or take over an account for someone else.
+	if err := checkTokenFor(repo.auth, u.Token, u.UID); err != nil {
+		return "", err
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
+	// An email that already belongs to another UID is a conflict. Before, the
+	// upsert matched on email too, which overwrote the other account's UID.
+	taken, err := repo.collection.CountDocuments(ctx, bson.M{"email": u.Email, "uid": bson.M{"$ne": u.UID}})
+	if err != nil {
+		return "", err
+	}
+	if taken > 0 {
+		return "", ErrEmailTaken
+	}
 
 /*
 	result, err := repo.collection.InsertOne(ctx, repo.format(u))
@@ -108,12 +142,7 @@ func (repo *UserService) InsertUser(u User) (string, error) {
 	return id, nil
 */
 
-	filter := bson.M{
-		"$or": []bson.M{
-			{"uid": u.UID},
-			{"email": u.Email},
-		},
-	}
+	filter := bson.M{"uid": u.UID}
 
 	update := bson.M{
 		"$set": buildUpdateData(u),
@@ -234,8 +263,30 @@ func (repo *UserService) GetUserByUID(uid string) (User, error) {
 	return user, err
 }
 
+// Authenticate returns the user that a token was issued to.
+func (repo *UserService) Authenticate(token string) (User, error) {
+	uid, err := tokenUID(repo.auth, token)
+	if err != nil {
+		return User{}, err
+	}
+	user, err := repo.GetUserByUID(uid)
+	if err != nil {
+		return User{}, fmt.Errorf("%w: no user for token: %v", ErrUnauthorized, err)
+	}
+	return user, nil
+}
+
+func (repo *UserService) CountAdmins() (int64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return repo.collection.CountDocuments(ctx, bson.M{"IsAdmin": true})
+}
+
 func (repo *UserService) Verify(token string) (UserVerification, error) {
-	if err := checkToken(repo.auth, token); err != nil {
+	// Look the user up by the UID inside the verified token rather than by
+	// the last token stored, so every signed-in device keeps working.
+	uid, err := tokenUID(repo.auth, token)
+	if err != nil {
 		log.Println("Repository: TOKEN RECHAZADO POR FIREBASE")
 		return UserVerification{}, err
 	}
@@ -243,7 +294,7 @@ func (repo *UserService) Verify(token string) (UserVerification, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var user UserVerification
-	err := repo.collection.FindOne(ctx, bson.M{"token": token}).Decode(&user)
+	err = repo.collection.FindOne(ctx, bson.M{"uid": uid}).Decode(&user)
 	if err != nil {
 		log.Println("Repository: TOKEN NO ENCONTRADO o ERROR CON LA BD")
 		return UserVerification{}, err
@@ -254,7 +305,10 @@ func (repo *UserService) Verify(token string) (UserVerification, error) {
 
 
 func (repo *UserService) UpdateToken(uid string, token string, notifToken string) (int, error) {
-	if err := checkToken(repo.auth, token); err != nil {
+	if err := checkTokenFor(repo.auth, token, uid); err != nil {
+		if errors.Is(err, ErrForbidden) {
+			return 403, err
+		}
 		return 401, err
 	}
 

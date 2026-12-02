@@ -3,8 +3,10 @@ package internal
 import (
 	"encoding/json"
 	"fmt"
+	"errors"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/gorilla/mux"
 	ddtracer "gopkg.in/DataDog/dd-trace-go.v1/ddtrace/tracer"
@@ -14,11 +16,15 @@ import (
 type App struct {
 	Router     *mux.Router
 	Repository UserRepository
+	// ServiceKey lets other backend services call admin-only endpoints such
+	// as POST /notifications. Empty disables service-key access.
+	ServiceKey string
 }
 
 func Initialize(db_uri string, db_name string, collection string) *App {
 	a := &App{}
 	a.Repository = NewRepository(db_uri, db_name, collection)
+	a.ServiceKey = os.Getenv("SERVICE_API_KEY")
 	a.Router = mux.NewRouter()
 	a.InitializeRoutes()
 
@@ -53,12 +59,14 @@ func (a *App) InitializeRoutes() {
 	a.Router.HandleFunc("/admins", a.GetAdmins).Methods("GET")
 	a.Router.HandleFunc("/admins/{id}", a.GetAdmin).Methods("GET")
 
-	a.Router.HandleFunc("/users/{id}", a.DeleteUser).Methods("DELETE")
-	a.Router.HandleFunc("/users/{id}", a.UpdateUser).Methods("PUT")
+	// Changing or deleting an account needs that account's token, or an admin's.
+	a.Router.HandleFunc("/users/{id}", a.requireSelfOrAdmin(a.DeleteUser)).Methods("DELETE")
+	a.Router.HandleFunc("/users/{id}", a.requireSelfOrAdmin(a.UpdateUser)).Methods("PUT")
 
-	a.Router.HandleFunc("/notifications", a.PushNotifFirebase).Methods("POST")
-	a.Router.HandleFunc("/notifications/{id}/mute", a.MuteUser).Methods("PUT")
-	a.Router.HandleFunc("/notifications/{id}/unmute", a.UnmuteUser).Methods("PUT")
+	// Sending notifications is limited to admins and other backend services.
+	a.Router.HandleFunc("/notifications", a.requireAdminOrService(a.PushNotifFirebase)).Methods("POST")
+	a.Router.HandleFunc("/notifications/{id}/mute", a.requireSelfOrAdmin(a.MuteUser)).Methods("PUT")
+	a.Router.HandleFunc("/notifications/{id}/unmute", a.requireSelfOrAdmin(a.UnmuteUser)).Methods("PUT")
 
 	a.Router.Methods("OPTIONS").HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -195,8 +203,22 @@ func (a *App) SignInUser(writer http.ResponseWriter, request *http.Request) {
 	a.SignIn(writer,request,false)
 }
 
+// SignUpAdmin creates an admin account. The first admin can sign up freely to
+// bootstrap the system; after that only an existing admin can add another.
 func (a *App) SignUpAdmin(writer http.ResponseWriter, request *http.Request) {
-	a.SignUp(writer,request,true)
+	admins, err := a.Repository.CountAdmins()
+	if err != nil {
+		log.Println("Error counting admins:", err)
+		a.internalServerError(writer)
+		return
+	}
+	if admins == 0 {
+		a.SignUp(writer, request, true)
+		return
+	}
+	a.requireAdminOrService(func(w http.ResponseWriter, r *http.Request) {
+		a.SignUp(w, r, true)
+	})(writer, request)
 }
 
 func (a *App) SignInAdmin(writer http.ResponseWriter, request *http.Request) {
@@ -222,14 +244,18 @@ func (a *App) SignUp(writer http.ResponseWriter, request *http.Request, IsAdmin 
 		}
 
 		// Insert
-		id, err := a.insertUser(u)
-		if err != nil {
-			if id == "HTTP401" {
+		if _, err := a.insertUser(u); err != nil {
+			switch {
+			case errors.Is(err, ErrUnauthorized):
 				a.clientError(writer, 401, "Token de autenticación inválido", "Token de autenticación inválido.")
-			} else {
+			case errors.Is(err, ErrForbidden):
+				a.clientError(writer, 403, "Token de otro usuario", "The token was not issued to this uid.")
+			case errors.Is(err, ErrEmailTaken):
+				a.clientError(writer, 409, "Email en uso", "This email is already registered to another account.")
+			default:
 				a.internalServerError(writer)
 			}
-			fmt.Println(err.Error())
+			log.Println("Sign up failed:", err)
 			return
 		}
 
@@ -279,9 +305,12 @@ func (a *App) SignIn(writer http.ResponseWriter, request *http.Request, IsAdmin 
 
 		code, err := a.updateToken(u.UID, u.Token, u.NotifToken)
 		if err != nil {
-			if code == 401 {
+			switch code {
+			case 401:
 				a.clientError(writer, 401, "Token de autenticación inválido", "Token de autenticación inválido.")
-			} else {
+			case 403:
+				a.clientError(writer, 403, "Token de otro usuario", "The token was not issued to this uid.")
+			default:
 				a.internalServerError(writer)
 			}
 
