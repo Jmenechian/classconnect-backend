@@ -1,7 +1,5 @@
 # ClassConnect
 
-[![CI](https://github.com/Jmenechian/classconnect-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/Jmenechian/classconnect-backend/actions/workflows/ci.yml)
-
 Backend for ClassConnect, a mobile app where teachers create courses and exams and students enroll, submit work and get feedback.
 
 We built it as a team project at FIUBA (Universidad de Buenos Aires).
@@ -77,7 +75,7 @@ Both test suites run against real databases, not mocks. External services (Fireb
 | `ms-courses` | pytest through FastAPI's `TestClient`, covering courses, enrollments, exams, AI grading and stats | PostgreSQL |
 | `ms-users` | Go tests that drive the real HTTP router with `httptest`, one fresh database per test | MongoDB |
 
-GitHub Actions runs lint and both suites on every push and pull request, with PostgreSQL and MongoDB as service containers ([`ci.yml`](.github/workflows/ci.yml)).
+[`ci.yml`](.github/workflows/ci.yml) runs lint and both suites in GitHub Actions on every push and pull request, with PostgreSQL and MongoDB as service containers.
 
 To run them locally, each folder has a `docker-compose.test.yml`:
 
