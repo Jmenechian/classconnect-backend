@@ -1,0 +1,109 @@
+# The whole backend on one machine, with no cloud credentials needed:
+#
+#   docker compose up --build
+#
+# ms-users runs in dev mode (AUTH_MODE=dev): it accepts fake tokens of the form
+# "dev-<uid>" instead of Firebase tokens, and records push notifications at
+# GET http://localhost:8001/dev/outbox instead of sending them.
+#
+#   ms-courses  http://localhost:8000/docs
+#   ms-users    http://localhost:8001
+#   RabbitMQ    http://localhost:15672 (guest / guest)
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: classconnect
+      POSTGRES_PASSWORD: classconnect
+      POSTGRES_DB: courses
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U classconnect -d courses"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: classconnect
+      MONGO_INITDB_ROOT_PASSWORD: classconnect
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  ms-users:
+    build: ./ms-users
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: development
+      AUTH_MODE: dev
+      HOST: 0.0.0.0
+      PORT: "8001"
+      DATABASE_HOST: mongo
+      DATABASE_PORT: "27017"
+      MONGO_USER: classconnect
+      MONGO_PASSWORD: classconnect
+      MONGO_DB: ms-users
+      MONGO_COLLECTION: users
+      CLOUDAMQP_URL: amqp://guest:guest@rabbitmq:5672/
+      SERVICE_API_KEY: local-service-key
+      DD_TRACE_ENABLED: "false"
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/dev/outbox"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  ms-courses:
+    build: ./ms-courses
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ms-users:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: development
+      TESTING: "true"
+      DB_USERNAME: classconnect
+      DB_PASSWORD: classconnect
+      DB_URL: postgres:5432/courses
+      DEV_USERS_URL: http://ms-users:8001
+      MS_USERS_URL: http://ms-users:8001
+      CLOUDAMQP_URL: amqp://guest:guest@rabbitmq:5672/
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-_}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
+  mongo-data:
