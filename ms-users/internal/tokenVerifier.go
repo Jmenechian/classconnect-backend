@@ -59,8 +59,6 @@ func NewTokenService() tokenVerifier {
 }
 
 func (repo *tokenService) VerifyToken(token string) (bool, error) {
-	log.Printf("Received token: %s", token)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

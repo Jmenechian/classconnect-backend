@@ -46,7 +46,7 @@ def search_subject_by_name(subject_name: str, db: Session):
         logging.info(f"Subject with title {subject_name} NOT FOUND")
         content = not_found_error(
             detail="The requested subject was not found on the server.",
-            instance=f"/courses/subjects"
+            instance="/courses/subjects"
         )
         raise HTTPException(status_code=404,detail=content)
     return [serialize_subject(subject) for subject in result]

@@ -9,6 +9,12 @@ from pydantic import BaseModel
 from sqlalchemy import Integer, String
 from typing import Optional, List
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.correlative import Correlative
+    from models.course import Course
+
 class SubjectBase(BaseModel):  # base without id for post
     """
     Basic model of a Subject

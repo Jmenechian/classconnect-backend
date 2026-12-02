@@ -3,9 +3,15 @@ from models.constants import COURSE_TABLE_NAME, MODULES_TABLE_NAME
 
 from typing import List
 from pydantic import BaseModel
-from sqlalchemy import Column, Integer, String, ForeignKey, JSON
+from sqlalchemy import Column, Integer, ForeignKey, JSON
 from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.course import Course
+    from models.exams.exam import Exam
 
 
 class ModuleBase(BaseModel):

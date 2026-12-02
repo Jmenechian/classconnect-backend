@@ -1,8 +1,14 @@
 from models.base import Base
-from models.constants import ENROLLMENT_TABLE_NAME, EXAM_QUESTION_OPTIONS_TABLE_NAME, EXAM_QUESTION_TABLE_NAME, EXAM_RESOLUTION_OPTIONS_TABLE_NAME, EXAM_RESOLUTION_TABLE_NAME
+from models.constants import EXAM_QUESTION_OPTIONS_TABLE_NAME, EXAM_QUESTION_TABLE_NAME, EXAM_RESOLUTION_OPTIONS_TABLE_NAME, EXAM_RESOLUTION_TABLE_NAME
 from pydantic import BaseModel
-from sqlalchemy import Column, ForeignKeyConstraint, Integer, String, ForeignKey, JSON, Boolean
+from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.exams.resolution import ExamQuestionResolution
+    from models.exams.questionOption import QuestionOption
 
 class ResolutionOptionBase(BaseModel):
     id: int = None

@@ -1,0 +1,17 @@
+# Pin the rule set so lint results don't change when Ruff's defaults do.
+target-version = "py312"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = [
+    # `column == True` / `column == None` build SQL expressions in SQLAlchemy
+    # filters; `is True` / `is None` would silently change the query.
+    "E711",
+    "E712",
+]
+
+[lint.per-file-ignores]
+# Load .env before importing modules that read environment variables.
+"main.py" = ["E402"]
+# Model modules are imported only so SQLAlchemy registers their tables.
+"database/data.py" = ["F401"]

@@ -5,7 +5,11 @@ from models.base import Base
 from models.constants import CORRELATIVE_TABLE_NAME, SUBJECT_TABLE_NAME
 
 from sqlalchemy import Column, ForeignKey
-from typing import List
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.subject import Subject
 
 class Correlative(Base):
     """

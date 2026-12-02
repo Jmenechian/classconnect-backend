@@ -1,8 +1,8 @@
 package tests
 
 import (
-	"ms-users/internal"
 	"github.com/gorilla/mux"
+	"ms-users/internal"
 )
 
 func InitializeMock(db_uri string, db_name string, collection string) *internal.App {

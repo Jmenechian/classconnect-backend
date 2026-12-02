@@ -1,7 +1,5 @@
 from datetime import datetime
-from typing import List, Dict
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from controllers.enrollment_controller import get_user

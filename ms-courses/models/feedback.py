@@ -7,6 +7,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from models.base import Base
 from models.constants import COURSE_TABLE_NAME, FEEDBACKS_TABLE_NAME
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.course import Course
+
 class FeedbackBase(BaseModel):
 
     course_id: int

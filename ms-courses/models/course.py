@@ -3,13 +3,18 @@ from models.constants import COURSE_TABLE_NAME, SUBJECT_TABLE_NAME
 from models.subject import Subject  # Import Subject model
 
 from pydantic import BaseModel
-from sqlalchemy import Integer, String, ForeignKey, JSON     
+from sqlalchemy import Integer, String, ForeignKey     
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from typing import Optional, List
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
-import json
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.enrollment import Enrollment
+    from models.module import Module
 
 class CourseBase(BaseModel):  # base without id for post
     """
