@@ -37,6 +37,7 @@ services:
       GOOGLE_APPLICATION_CREDENTIALS: "/app/authKey.json"
       HOST: "${HOST}"
       PORT: "${PORT}"
+      SERVICE_API_KEY: "${SERVICE_API_KEY}"
       BREVO_KEY: "${BREVO_KEY}"
       BREVO_EMAIL: "${BREVO_EMAIL}"
     ports:

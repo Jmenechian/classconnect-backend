@@ -14,7 +14,9 @@ import (
 // Interfaz para abstraer la logica de verificacion de tokens 
 // Permite desacoplar la aplicacion del servicio de autenticación utilizado, y facilitar el mockeo 
 type tokenVerifier interface {
-	VerifyToken(token string) (bool, error)
+	// VerifyToken checks an ID token with the auth provider and returns the
+	// UID of the user it was issued to.
+	VerifyToken(token string) (string, error)
 	SendNotification(title string, message string, metadata map[string]string, tokens []string ) error
 }
 
@@ -58,18 +60,20 @@ func NewTokenService() tokenVerifier {
 */
 }
 
-func (repo *tokenService) VerifyToken(token string) (bool, error) {
+func (repo *tokenService) VerifyToken(token string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	client, err := repo.auth.Auth(ctx)
 	if err != nil {
-		return false, errors.New("500 Internal server error: Firebase problem")
+		return "", errors.New("500 Internal server error: Firebase problem")
 	}
 
-	_, err = client.VerifyIDToken(ctx, token)
-
-	return err == nil, err
+	verified, err := client.VerifyIDToken(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	return verified.UID, nil
 }
 
 func (repo *tokenService) SendNotification(title string, message string, metadata map[string]string, tokens []string) error {

@@ -28,7 +28,7 @@ flowchart LR
     U --> BR[Brevo email]
 ```
 
-Both services check the user's Firebase token on each request. When something happens in a course (a new exam, a grade, and so on), `ms-courses` publishes a message to RabbitMQ. `ms-users` picks it up and sends the push notification or email, so neither service has to wait on the other.
+Both services check the user's Firebase token. In `ms-users` the token decides who you are: sign-up and sign-in only work for the UID the token was issued to, and changing or deleting an account needs that account's own token or an admin's (see [Authorization](#authorization)). When something happens in a course (a new exam, a grade, and so on), `ms-courses` publishes a message to RabbitMQ. `ms-users` picks it up and sends the push notification or email, so neither service has to wait on the other.
 
 Open-ended exam answers are sent to Gemini with a grading prompt. We parse the reply into a score and a comment for the student and save both. The tests mock the model so they don't depend on the API.
 
@@ -53,6 +53,20 @@ cd ms-users
 cp .env.example .env
 docker compose --env-file .env up --build
 ```
+
+## Authorization
+
+`ms-users` reads the Firebase ID token from the `Token` header (or `Authorization: Bearer <token>`), verifies it, and acts as the user that token was issued to.
+
+| Endpoint | Who can call it |
+| :--- | :--- |
+| `POST /auth/signup`, `POST /auth/signin` | Anyone, but only for the UID inside their own token |
+| `POST /auth/admin/signup` | Anyone for the first admin, then only admins |
+| `PUT /users/{id}`, `DELETE /users/{id}`, `PUT /notifications/{id}/mute`, `PUT /notifications/{id}/unmute` | That user, or an admin |
+| `POST /notifications` | Admins, or another service sending `X-Service-Key` |
+| `GET` endpoints | Open, since `ms-courses` reads user profiles server to server |
+
+An email can belong to only one account, so a sign-up with an email already registered to a different UID gets `409 Conflict`.
 
 ## Tests
 
