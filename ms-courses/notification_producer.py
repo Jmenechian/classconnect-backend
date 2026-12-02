@@ -113,10 +113,13 @@ class RabbitMQProducer:
 # RabbitMQ setup
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 
-if ENVIRONMENT == "production":
-    logging.info("RabbitMQ: initializing queues for production")
-    rabbitmq_url = os.getenv("CLOUDAMQP_URL")
-    notifs_rabbitmq = RabbitMQProducer(enabled=True, rabbitmq_url=rabbitmq_url)
+RABBITMQ_URL = os.getenv("CLOUDAMQP_URL")
+
+# Use the real queue in production, and anywhere else a broker is configured
+# (such as the local docker-compose stack).
+if ENVIRONMENT == "production" or RABBITMQ_URL:
+    logging.info("RabbitMQ: initializing notifications queue")
+    notifs_rabbitmq = RabbitMQProducer(enabled=True, rabbitmq_url=RABBITMQ_URL)
 else:
     logging.info("RabbitMQ: using mock for development/testing")
     notifs_rabbitmq = RabbitMQProducer(enabled=False)

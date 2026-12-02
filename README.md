@@ -40,7 +40,29 @@ In `ms-courses` I built the Gemini grading, the courses, modules and enrollments
 
 ## Running it
 
-Each service has its own Docker Compose file.
+The whole backend starts with one command, with no cloud accounts or keys:
+
+```bash
+docker compose up --build
+```
+
+This starts both services, PostgreSQL, MongoDB and RabbitMQ. `ms-users` runs in a dev mode (`AUTH_MODE=dev`) that stands in for Firebase:
+
+- A token of the form `dev-<uid>` counts as a valid Firebase token for `<uid>`.
+- Push notifications are recorded at `GET /dev/outbox` instead of being sent.
+
+Dev mode refuses to start when `ENVIRONMENT=production`.
+
+| What | Where |
+| :--- | :--- |
+| ms-courses API docs | http://localhost:8000/docs |
+| ms-users | http://localhost:8001 |
+| Notifications sent | http://localhost:8001/dev/outbox |
+| RabbitMQ console | http://localhost:15672 (guest / guest) |
+
+Set `GEMINI_API_KEY` before starting if you want AI grading to work.
+
+Each service also has its own Docker Compose file for working on it alone:
 
 ```bash
 cd ms-courses
@@ -78,6 +100,20 @@ Both test suites run against real databases, not mocks. External services (Fireb
 | `ms-users` | Go tests that drive the real HTTP router with `httptest`, one fresh database per test | MongoDB |
 
 [`ci.yml`](.github/workflows/ci.yml) runs lint and both suites in GitHub Actions on every push and pull request, with PostgreSQL and MongoDB as service containers.
+
+After that, CI starts the full stack and runs the end-to-end tests in [`e2e/`](e2e/test_stack.py). These follow a real request across both services:
+
+1. A teacher creates a course in `ms-courses`.
+2. `ms-courses` publishes a notification to RabbitMQ.
+3. `ms-users` consumes it, looks up the teacher's device in MongoDB and sends the push.
+
+The tests also check that enrolling a student asks `ms-users` whether the student exists, that `ms-courses` checks permissions through `ms-users`, and that muted users get nothing. To run them locally:
+
+```bash
+docker compose up -d --build --wait
+pip install -r e2e/requirements.txt
+pytest e2e
+```
 
 To run them locally, each folder has a `docker-compose.test.yml`:
 
