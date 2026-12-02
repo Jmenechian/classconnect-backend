@@ -1,5 +1,7 @@
 # ClassConnect
 
+[![CI](https://github.com/Jmenechian/classconnect-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/Jmenechian/classconnect-backend/actions/workflows/ci.yml)
+
 Backend for ClassConnect, a mobile app where teachers create courses and exams and students enroll, submit work and get feedback.
 
 We built it as a team project at FIUBA (Universidad de Buenos Aires).
