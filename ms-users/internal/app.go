@@ -399,10 +399,8 @@ func (a *App) DeleteUser(writer http.ResponseWriter, request *http.Request) {
 			a.clientError(writer, 404, "User not found", "No se encontró el usuario especificado.")
 			return
 		}
+		// 204 responses carry no body.
 		writer.WriteHeader(204)
-		if err := json.NewEncoder(writer).Encode("User deleted succesfully"); err != nil {
-			log.Println("Error encoding response:", err)
-		}
 	}
 }
 

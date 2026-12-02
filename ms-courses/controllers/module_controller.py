@@ -27,11 +27,11 @@ def add_module(module: ModuleBase, db: Session):  # search how to detect invalid
         db.commit()
         db.refresh(db_module)
         return {"data": db_module}
-    except IntegrityError as e:
+    except IntegrityError:
         db.rollback()
         content = not_found_error(
             detail="Integrity error, check input.",
-            instance=f"/courses/modules"
+            instance="/courses/modules"
         )
         raise HTTPException(status_code=404, detail=content)
 
@@ -178,7 +178,7 @@ def delete_resource_by_name(resource_name: str, course_id: int, module_id: int, 
         )
         raise HTTPException(status_code=500, detail=content)
 
-    except: 
+    except (KeyError, AttributeError, TypeError):  # resource missing
         db.rollback()
         logging.info(f"Resource {resource_name} of course {course_id} module {module_id} of not found")
         content = not_found_error(

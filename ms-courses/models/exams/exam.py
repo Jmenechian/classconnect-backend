@@ -7,6 +7,13 @@ from typing import List
 from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.exams.submission import ExamSubmission
+    from models.module import Module
+    from models.exams.question import Question
+
 class Exam(Base):
     """
     Exam model to be stored in the database

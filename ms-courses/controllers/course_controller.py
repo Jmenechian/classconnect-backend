@@ -1,9 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from fastapi.exceptions import HTTPException
 from controllers.notification_controller import send_notification
 from models.constants import MAIN_TEACHER_ROLE
 from models.course import CourseBase, Course, CourseUpdate
-from models.error import not_found_error, course_full_error, subject_wrong_error
+from models.error import not_found_error, subject_wrong_error
 from models.enrollment import Enrollment
 from sqlalchemy.orm import Session
 import logging
@@ -27,7 +27,7 @@ def subject_exists(subject_id, db) -> bool:
             return True
         else:
             return False
-    except:
+    except Exception:
         return False
 
 def add_course(course: CourseBase, db: Session):  # search how to detect invalid course
@@ -41,7 +41,7 @@ def add_course(course: CourseBase, db: Session):  # search how to detect invalid
 
         if course.subject_id:
             if not subject_exists(course.subject_id, db):
-                logging.info(f"Something wrong with subjects")
+                logging.info("Something wrong with subjects")
                 raise HTTPException(status_code=409, detail=subject_wrong_error())
 
         db_course = Course(**course.model_dump())
@@ -65,7 +65,7 @@ def add_course(course: CourseBase, db: Session):  # search how to detect invalid
         logging.info(f"Invalid dates. Start: {str(course.date_start)}  Finish: {str(course.date_finish)}")
         content = not_found_error(
             detail=f"Invalid dates. Start: {str(course.date_start)}  Finish: {str(course.date_finish)}",
-            instance=f"/courses/"
+            instance="/courses/"
         )
         raise HTTPException(status_code=400, detail=content)
 

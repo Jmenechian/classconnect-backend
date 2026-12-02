@@ -1,5 +1,7 @@
 # ClassConnect
 
+[![CI](https://github.com/Jmenechian/classconnect-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/Jmenechian/classconnect-backend/actions/workflows/ci.yml)
+
 Backend for ClassConnect, a mobile app where teachers create courses and exams and students enroll, submit work and get feedback.
 
 We built it as a team project at FIUBA (Universidad de Buenos Aires).
@@ -30,7 +32,7 @@ Both services check the user's Firebase token on each request. When something ha
 
 Open-ended exam answers are sent to Gemini with a grading prompt. We parse the reply into a score and a comment for the student and save both. The tests mock the model so they don't depend on the API.
 
-Both services send traces to Datadog APM. Each one deploys to Heroku from GitHub Actions, and `ms-courses` also runs Ruff and its tests in Docker Compose before deploying.
+Both services send traces to Datadog APM and were deployed to Heroku.
 
 ## What I worked on
 
@@ -52,8 +54,28 @@ cp .env.example .env
 docker compose --env-file .env up --build
 ```
 
-To run the tests, use `docker-compose.test.yml` in each folder:
+## Tests
+
+Both test suites run against real databases, not mocks. External services (Firebase, Brevo, Gemini, the other microservice) are faked.
+
+| Service | Tests | Database |
+| :--- | :--- | :--- |
+| `ms-courses` | pytest through FastAPI's `TestClient`, covering courses, enrollments, exams, AI grading and stats | PostgreSQL |
+| `ms-users` | Go tests that drive the real HTTP router with `httptest`, one fresh database per test | MongoDB |
+
+GitHub Actions runs lint and both suites on every push and pull request, with PostgreSQL and MongoDB as service containers ([`ci.yml`](.github/workflows/ci.yml)).
+
+To run them locally, each folder has a `docker-compose.test.yml`:
 
 ```bash
-docker compose -f docker-compose.test.yml up --build --abort-on-container-exit
+docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from test
 ```
+
+Or run `ms-users` directly against any MongoDB:
+
+```bash
+cd ms-users
+MONGO_URI="mongodb://localhost:27017" go test ./...
+```
+
+Without `MONGO_URI` the Go tests try `localhost:27017` and skip if nothing answers.

@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
 from controllers.course_controller import (
     add_course,
@@ -68,7 +68,6 @@ from models.enrollment import (
     EnrollmentListResponseWrapper,
     EnrollmentResponseWrapper,
 )
-from models.event import EventBase
 from models.feedback import FeedbackBase
 from models.module import (
     ModuleBase,
@@ -134,7 +133,7 @@ def retrieve_courses(user_id: Optional[str] = None, db: Session = Depends(get_db
 
 # Get all courses endpoint
 @router.get("/courses/enrollments/{user_id}", response_model=EnrollmentListResponseWrapper)
-def retrieve_courses(user_id: str, db: Session = Depends(get_db), ):
+def retrieve_user_enrollments(user_id: str, db: Session = Depends(get_db), ):
     """
     Get all user enrollments 
     """
@@ -185,7 +184,7 @@ def enroll_user_to_course(enroll_body: EnrollmentBase, db: Session = Depends(get
 
 #Enroll Auxiliar teacher
 @router.post("/courses/enrollment/auxiliar_teacher", response_model=EnrollmentResponseWrapper)
-def enroll_user_to_course(enroll_body: EnrollmentBase, db: Session = Depends(get_db) ):
+def enroll_auxiliar_teacher(enroll_body: EnrollmentBase, db: Session = Depends(get_db) ):
     logging.info("Enrolling user to course as auxiliar teacher")
     return enroll_user(enroll_body, AUXILIAR_TEACHER_ROLE, db)
 
@@ -278,7 +277,7 @@ def retrieve_docs(course_id: int, module_id: int, document_name: Optional[str] =
 # Resources 
 @router.post("/courses/resources",     
             responses={200: {"model": DocumentsResponseWrapper}, 404: {"model": ErrorResponse}})
-def retrieve_docs(document_body: DocumentBase, db: Session = Depends(get_db), token: str = Header(..., convert_underscores=False)):
+def create_doc(document_body: DocumentBase, db: Session = Depends(get_db), token: str = Header(..., convert_underscores=False)):
     """
     Persist documents on backend
     """
@@ -370,7 +369,7 @@ def create_exam(exam_body: ExamBase, db: Session = Depends(get_db), token: str =
         raise e
 
     if role == AUXILIAR_TEACHER_ROLE:
-        endpoint = f"/courses/exams"
+        endpoint = "/courses/exams"
         event = body_event(exam_body.course_id, exam_body, endpoint, user_id)
         log_event(event, db)
     return {"data": result }
@@ -416,7 +415,7 @@ def retrieve_pending_submission(course_id: int, user_id: int,module_id: Optional
 
 @router.get("/courses/{course_id}/activities/{user_id}/pending",     
             responses={200: {"model": ExamsResponseWrapper}, 404: {"model": ErrorResponse}})
-def retrieve_pending_submission(course_id: int, user_id: int,module_id: Optional[int] = None, db: Session = Depends(get_db)):
+def retrieve_pending_activities(course_id: int, user_id: int,module_id: Optional[int] = None, db: Session = Depends(get_db)):
     """
     Get pending user submissions (Returns activities list)
     """
@@ -432,7 +431,7 @@ def retrieve_user_submission(course_id: int, user_id: int,module_id: Optional[in
 
 @router.get("/courses/{course_id}/activities/{user_id}",     
             responses={200: {"model": ExamsResponseWrapper}, 404: {"model": ErrorResponse}})
-def retrieve_user_submission(course_id: int, user_id: int,module_id: Optional[int] = None, db: Session = Depends(get_db)):
+def retrieve_user_activities(course_id: int, user_id: int,module_id: Optional[int] = None, db: Session = Depends(get_db)):
     """
     Get user submissions (Returns activities list)
     """
@@ -440,7 +439,7 @@ def retrieve_user_submission(course_id: int, user_id: int,module_id: Optional[in
 
 @router.get("/courses/{course_id}/corrections/pending",     
             responses={200: {"model": ExamsResponseWrapper}, 404: {"model": ErrorResponse}})
-def retrieve_pending_submission(course_id: int, module_id: Optional[int] = None, db: Session = Depends(get_db)):
+def retrieve_pending_corrections(course_id: int, module_id: Optional[int] = None, db: Session = Depends(get_db)):
     """
     Get submissions pending correction 
     """
@@ -465,7 +464,7 @@ def correct_submission(correction: CorrectionBase, db: Session = Depends(get_db)
     """
     user_id = verify_token(token)
     role = valid_permission(user_id, correction.course_id, db)
-    logging.info(f"Exam correction in progress")
+    logging.info("Exam correction in progress")
 
     try:
         result = add_correction(correction=correction, using_AI = False, db=db)
@@ -473,7 +472,7 @@ def correct_submission(correction: CorrectionBase, db: Session = Depends(get_db)
         raise e
 
     if role == AUXILIAR_TEACHER_ROLE:
-        endpoint = f"/courses/corrections"
+        endpoint = "/courses/corrections"
         event = body_event(correction.course_id, correction, endpoint, user_id)
         log_event(event, db)
     return result
@@ -500,7 +499,7 @@ def downgrade_auxiliar_teacher_to_student(course_id: int, user_id: str, db: Sess
 
 @router.get("/courses/stats/global")
 def global_stats(db: Session = Depends(get_db)):
-    logging.info(f"Getting global stats")
+    logging.info("Getting global stats")
     return get_global_stats(db)
 
 @router.get("/courses/{course_id}/stats")
@@ -515,7 +514,7 @@ def stats_by_student(course_id: int, user_id: int, db: Session = Depends(get_db)
 
 @router.post("/courses/subjects/", responses={201: {"model": SubjectResponseWrapper}, 404: {"model": ErrorResponse}})
 def create_subject(subject_body: SubjectBase, db: Session = Depends(get_db)):
-    logging.info(f"Creating subject")
+    logging.info("Creating subject")
     return {"data":create_a_subject(subject_body, db)}
 
 @router.get("/courses/subjects/", status_code=200, response_model=SubjectsResponseWrapper)
@@ -524,7 +523,7 @@ def search_subjects(title: Optional[str] = None, db: Session = Depends(get_db)):
         logging.info(f"Searching subject by title {title}")
         return {"data":search_subject_by_name(title, db)}
     else:
-        logging.info(f"Searching all subjects full")
+        logging.info("Searching all subjects full")
         return {"data": search_all_subjects(db)}
 
 @router.get("/courses/subjects/{subject_id}", responses={200: {"model": SubjectResponseWrapper}, 404: {"model": ErrorResponse}})
@@ -544,7 +543,7 @@ def unfavourite_a_course(course_id: int, user_id: str, db: Session = Depends(get
 
 @router.get("/courses/user/{user_id}/favourite")
 def get_favourites(user_id: str, db: Session = Depends(get_db)):
-    logging.info(f"Getting favourites")
+    logging.info("Getting favourites")
     return get_favourites_from_student(user_id=user_id, db=db)
 
 @router.get("/courses/user/{user_id}/favourite/name/{course_name}")
@@ -562,38 +561,38 @@ def give_feedback_to_student(feedback: FeedbackBase, db: Session = Depends(get_d
     return give_feedback_to_student_as_teacher(feedback, db)
 @router.get("/courses/feedback/course/{course_id}/full")
 def get_all_feedback(course_id: int, db: Session = Depends(get_db)):
-    logging.info(f"Getting all feedback")
+    logging.info("Getting all feedback")
     return get_all_feedback_from_course(course_id, db)
 
 @router.get("/courses/feedback/course/{course_id}/full/summary")
-def get_all_feedback(course_id: int, db: Session = Depends(get_db)):
-    logging.info(f"Getting all feedback")
+def get_course_feedback_summary(course_id: int, db: Session = Depends(get_db)):
+    logging.info("Getting all feedback")
     return get_all_feedback_from_course_summary(course_id, db)
 @router.get("/courses/feedback/student/{user_id}/")
 def get_all_student_feedback(user_id: str, db: Session = Depends(get_db)):
-    logging.info(f"Getting all student feedback")
+    logging.info("Getting all student feedback")
     return get_all_feedback_from_student(user_id=user_id, score=0, db=db)
 
 @router.get("/courses/feedback/student/{user_id}/min_score/{min_score}")
 def get_all_student_feedback_above_score(user_id: str, min_score: int, db: Session = Depends(get_db)):
-    logging.info(f"Getting all student feedback above score")
+    logging.info("Getting all student feedback above score")
     return get_all_feedback_from_student(user_id=user_id, score=min_score, db=db)
 
 @router.get("/courses/feedback/student/{user_id}/summary")
-def get_all_student_feedback(user_id: str, db: Session = Depends(get_db)):
-    logging.info(f"Getting all student feedback")
+def get_student_feedback_summary(user_id: str, db: Session = Depends(get_db)):
+    logging.info("Getting all student feedback")
     return get_all_feedback_from_student_summary(user_id, db)
 
 @router.post("/courses/corrections/ai",
             responses={200: {"model": ExamResponseWrapper}, 404: {"model": ErrorResponse}})
-def correct_submission(correction: CorrectionBase, db: Session = Depends(get_db)):
-    logging.info(f"Exam correction in progress using AI")
+def correct_submission_with_ai(correction: CorrectionBase, db: Session = Depends(get_db)):
+    logging.info("Exam correction in progress using AI")
 
     return add_correction(correction = correction,using_AI=True, db=db)
 
 @router.get("/courses/log/{course_id}/")
 def get_all_logs(course_id: int, db: Session = Depends(get_db)):
-    logging.info(f"Getting all logs from course")
+    logging.info("Getting all logs from course")
     return get_logs_from_course(course_id, db)
 
 @router.get("/courses/available/user/{user_id}")

@@ -1,7 +1,6 @@
 from controllers.enrollment_controller import get_user
 from controllers.exam_controller import call_ai_model
 from models.course import Course
-from models.error import not_found_error
 from models.feedback import Feedback
 from fastapi.exceptions import HTTPException
 

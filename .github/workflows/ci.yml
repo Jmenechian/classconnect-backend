@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ms-users:
+    name: ms-users (Go + MongoDB)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ms-users
+
+    services:
+      mongo:
+        image: mongo:7
+        env:
+          MONGO_INITDB_ROOT_USERNAME: test
+          MONGO_INITDB_ROOT_PASSWORD: test
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ms-users/go.mod
+          cache-dependency-path: ms-users/go.sum
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.5.0
+          working-directory: ms-users
+
+      - name: Test
+        env:
+          MONGO_URI: mongodb://test:test@localhost:27017/?authSource=admin
+        run: go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+
+      - name: Coverage summary
+        run: go tool cover -func=coverage.out | tail -n 1 >> "$GITHUB_STEP_SUMMARY"
+
+  ms-courses:
+    name: ms-courses (Python + PostgreSQL)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ms-courses
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: courses_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ENVIRONMENT: development
+      TESTING: "true"
+      NOTIF: "false"
+      DB_USERNAME: test
+      DB_PASSWORD: test
+      DB_URL: localhost:5432/courses_test
+      DEV_USERS_URL: http://localhost:9
+      MS_USERS_URL: http://localhost:9
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ms-courses/requirements.txt
+
+      - name: Lint
+        uses: astral-sh/ruff-action@v3
+        with:
+          src: ms-courses
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Test
+        run: pytest -p no:cacheprovider --cov=. --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY test_courses.py

@@ -2,9 +2,15 @@ from typing import List
 from models.base import Base
 from models.constants import COURSE_TABLE_NAME, ENROLLMENT_TABLE_NAME
 from pydantic import BaseModel
-from sqlalchemy import Column, Integer, String, ForeignKey
+from sqlalchemy import Column, String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from typing import Optional, List
+from typing import Optional
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.course import Course
+    from models.exams.submission import ExamSubmission
 
 class EnrollmentBase(BaseModel):
     user_id: str = None

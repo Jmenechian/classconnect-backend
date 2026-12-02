@@ -8,6 +8,11 @@ from models.constants import COURSE_TABLE_NAME, EVENTS_TABLE_NAME
 from typing import Optional, Dict, Any
 from sqlalchemy.dialects.postgresql import JSON
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.course import Course
+
 
 class EventBase(BaseModel):
 

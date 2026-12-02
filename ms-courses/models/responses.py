@@ -161,15 +161,6 @@ class ExamSubmissionsResponseWrapper(BaseModel):
 
     data: list[ExamSubmissionResponse]
 
-# Wrapper for the POST
-class ExamSubmissionResponseWrapper(BaseModel):
-    """
-    A full ExamResponseWrapper for the POST
-    """
-
-    data: ExamSubmissionResponse
-
-
 # Wrapper for the GET ALL
 class ExamsSubmissionResponseWrapper(BaseModel):
     """

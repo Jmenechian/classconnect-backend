@@ -22,11 +22,11 @@ def send_notification(title: str, message: str, users: list[str], metadata: dict
             
             if notifs_rabbitmq and notifs_rabbitmq.enabled:
                 notifs_rabbitmq.send_notification(template_id, title, message, users, metadata)
-                logging.info(f"Notifications Queue: Notification sent successfully")
+                logging.info("Notifications Queue: Notification sent successfully")
             else:
                 logging.info("RabbitMQ producer mock: notification not sent")
 
         else:
             logging.warning(f"Notification template for title {title} not found") 
     else:
-        logging.info(f"Message not sent (mocked)")
+        logging.info("Message not sent (mocked)")

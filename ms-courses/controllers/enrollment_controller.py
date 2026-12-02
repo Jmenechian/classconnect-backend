@@ -68,7 +68,7 @@ def student_can_enroll(user_id, course_id, db):
             Enrollment.course_id == Course.id
         )).scalar()
 
-    logging.info(f"student_can_enroll: CREDITS DB QUERY OK")
+    logging.info("student_can_enroll: CREDITS DB QUERY OK")
     logging.info(f"student_can_enroll: {course_id} requires {minimum_credits}")
     logging.info(f"student_can_enroll: {user_id} gots {total_credits}")
 
@@ -96,7 +96,7 @@ def get_course_enrollments(course_id: int, db: Session):
     data = []
     for enrollment in db.query(Enrollment).filter_by(course_id=course_id).order_by(Enrollment.user_id.desc()).all():
         user = get_user(enrollment.user_id)
-        if not user is None:
+        if user is not None:
             data_to_append = {
                 "enrollment_id": enrollment.id,
                 **user,
@@ -106,9 +106,9 @@ def get_course_enrollments(course_id: int, db: Session):
     return data
 
 def get_course_students(course_id: int, db: Session):
-    students = get_course_enrollments(course_id=course_id,db=db)
-#    print(students)
-    return [ user["data"]["id"] for user in get_course_enrollments(course_id=course_id,db=db) if user["role"] == STUDENT_ROLE]    
+    # get_course_enrollments calls ms-users once per enrollment, so call it only once.
+    students = get_course_enrollments(course_id=course_id, db=db)
+    return [user["data"]["id"] for user in students if user["role"] == STUDENT_ROLE]    
 
 def get_course_teachers(course_id: int, db: Session):
     return [ user["data"]["id"] for user in get_course_enrollments(course_id=course_id,db=db) if user["role"] != STUDENT_ROLE]    
@@ -156,14 +156,14 @@ def enroll_user(enroll: EnrollmentBase, role: str, db: Session):
 
             send_enrollment_notification(course_id=db_enroll.course_id,user_id=db_enroll.user_id,role=role,db=db)
             return {"data": db_enroll}
-        except IntegrityError as e:
+        except IntegrityError:
             db.rollback()
             logging.info(f"Integrity error while enrolling user {enroll.user_id} to course {enroll.course_id}")
-            content=not_found_error(detail="The requested course was not found on the server.",instance=f"/courses/enrollment")
+            content=not_found_error(detail="The requested course was not found on the server.",instance="/courses/enrollment")
             return JSONResponse(status_code=404, content=content)
     else:
         logging.info(f"Integrity error while enrolling user {enroll.user_id} to course {enroll.course_id}")
-        content=not_found_error(detail="The requested user was not found on the server.",instance=f"/courses/enrollment")
+        content=not_found_error(detail="The requested user was not found on the server.",instance="/courses/enrollment")
         return JSONResponse(status_code=404, content=content)
 
 def approve_a_student(enrollment_id: int, db: Session):

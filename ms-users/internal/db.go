@@ -2,8 +2,10 @@ package internal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -11,6 +13,23 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
+
+// errInvalidToken is returned when the auth provider rejects a token without
+// giving its own error, so callers never mistake a rejected token for success.
+var errInvalidToken = errors.New("invalid auth token")
+
+// checkToken wraps tokenVerifier.VerifyToken and always returns a non-nil
+// error when the token is not valid.
+func checkToken(auth tokenVerifier, token string) error {
+	ok, err := auth.VerifyToken(token)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errInvalidToken
+	}
+	return nil
+}
 
 type UserRepository interface {
 	InsertUser(u User) (string, error)
@@ -73,9 +92,7 @@ func InitializeDB(dbUri string) (*mongo.Client, error) {
 
 func (repo *UserService) InsertUser(u User) (string, error) {
 	// Upsert User. If token or email or UID exist, it updates it. Else, it inserts it
-	isTokenValid, err := repo.auth.VerifyToken(u.Token)
-
-	if err != nil || !isTokenValid {
+	if err := checkToken(repo.auth, u.Token); err != nil {
 		return "HTTP401", err
 	}
 
@@ -218,8 +235,7 @@ func (repo *UserService) GetUserByUID(uid string) (User, error) {
 }
 
 func (repo *UserService) Verify(token string) (UserVerification, error) {
-	isTokenValid, err := repo.auth.VerifyToken(token)
-	if err != nil || !isTokenValid {
+	if err := checkToken(repo.auth, token); err != nil {
 		log.Println("Repository: TOKEN RECHAZADO POR FIREBASE")
 		return UserVerification{}, err
 	}
@@ -227,7 +243,7 @@ func (repo *UserService) Verify(token string) (UserVerification, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var user UserVerification
-	err = repo.collection.FindOne(ctx, bson.M{"token": token}).Decode(&user)
+	err := repo.collection.FindOne(ctx, bson.M{"token": token}).Decode(&user)
 	if err != nil {
 		log.Println("Repository: TOKEN NO ENCONTRADO o ERROR CON LA BD")
 		return UserVerification{}, err
@@ -238,8 +254,7 @@ func (repo *UserService) Verify(token string) (UserVerification, error) {
 
 
 func (repo *UserService) UpdateToken(uid string, token string, notifToken string) (int, error) {
-	isTokenValid, err := repo.auth.VerifyToken(token)
-	if err != nil || !isTokenValid {
+	if err := checkToken(repo.auth, token); err != nil {
 		return 401, err
 	}
 
@@ -247,7 +262,7 @@ func (repo *UserService) UpdateToken(uid string, token string, notifToken string
 	defer cancel()
 	filter := bson.M{"uid": uid}
 	update := bson.M{"$set": bson.M{"token": token, "notifToken": notifToken}}
-	_, err = repo.collection.UpdateOne(ctx, filter, update)
+	_, err := repo.collection.UpdateOne(ctx, filter, update)
 	if err != nil {
 		return 500, err
 	} else {
@@ -262,8 +277,14 @@ func (repo *UserService) DeleteUser(id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = repo.collection.DeleteOne(ctx, bson.M{"_id": objID})
-	return err
+	result, err := repo.collection.DeleteOne(ctx, bson.M{"_id": objID})
+	if err != nil {
+		return err
+	}
+	if result.DeletedCount == 0 {
+		return mongo.ErrNoDocuments
+	}
+	return nil
 }
 
 func (repo *UserService) UpdateUserDB(u UserUpdate, id string) error {
@@ -341,7 +362,9 @@ func (repo *UserService) GetUsersByEmailPrefix(prefix string) ([]AppUser, error)
 	
 	filter := bson.M{
 		"email": bson.M{
-			"$regex":   "^" + prefix,
+			// Escape the prefix so user input is matched literally and can't
+			// inject regex syntax (or an expensive pattern) into the query.
+			"$regex":   "^" + regexp.QuoteMeta(prefix),
 			"$options": "i",
 		},
 		"$or": bson.A{
@@ -396,7 +419,7 @@ func buildUpdateData(u User) bson.M {
 		update["email"] = u.Email
 	}
 	if u.Country != nil {
-		update["Country"] = u.Country
+		update["country"] = *u.Country
 	}
 	if u.IsAdmin {
 		update["IsAdmin"] = true
