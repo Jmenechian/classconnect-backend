@@ -28,6 +28,11 @@ import (
 // MONGO_URI is not set and no local MongoDB answers, the tests are skipped.
 // When it is set (as in CI), a missing database fails the run.
 
+const testServiceKey = "test-service-key"
+
+// as returns the headers that authenticate a request as u.
+func as(u internal.User) map[string]string { return map[string]string{"Token": u.Token} }
+
 type testEnv struct {
 	server *httptest.Server
 	tokens *mockTokenService
@@ -63,10 +68,11 @@ func newTestEnv(t *testing.T) *testEnv {
 		_ = client.Disconnect(context.Background())
 	})
 
-	tokens := &mockTokenService{invalid: map[string]bool{}}
+	tokens := &mockTokenService{uids: map[string]string{}, invalid: map[string]bool{}}
 	app := &internal.App{
 		Repository: internal.NewUserService(client, db.Collection("users"), tokens, internal.NewMockEmailService()),
 		Router:     mux.NewRouter(),
+		ServiceKey: testServiceKey,
 	}
 	app.InitializeRoutes()
 
@@ -173,7 +179,7 @@ func TestSignUpKeepsProfileFields(t *testing.T) {
 	require.Equal(t, "Argentina", *got.Country)
 
 	// Updating the profile later must change the same field, not add a second one.
-	status, _ = env.do(t, http.MethodPut, "/users/"+created.Id, internal.UserUpdate{UID: u.UID, Country: strPtr("Chile")}, nil)
+	status, _ = env.do(t, http.MethodPut, "/users/"+created.Id, internal.UserUpdate{UID: u.UID, Country: strPtr("Chile")}, as(u))
 	require.Equal(t, http.StatusOK, status)
 	_, raw = env.do(t, http.MethodGet, "/users/"+created.Id, nil, nil)
 	require.Equal(t, "Chile", *decodeData[internal.AppUser](t, raw).Country)
@@ -254,6 +260,7 @@ func TestSignInUpdatesTokens(t *testing.T) {
 	created := env.signUp(t, u, false)
 
 	u.Token = "fresh-token"
+	env.tokens.uids["fresh-token"] = u.UID
 	status, _ := env.do(t, http.MethodPost, "/auth/signin", u, nil)
 	require.Equal(t, http.StatusOK, status)
 
@@ -300,7 +307,7 @@ func TestUpdateUser(t *testing.T) {
 	created := env.signUp(t, u, false)
 
 	update := internal.UserUpdate{UID: u.UID, Name: strPtr("Grace"), Country: strPtr("Uruguay")}
-	status, _ := env.do(t, http.MethodPut, "/users/"+created.Id, update, nil)
+	status, _ := env.do(t, http.MethodPut, "/users/"+created.Id, update, as(u))
 	require.Equal(t, http.StatusOK, status)
 
 	status, raw := env.do(t, http.MethodGet, "/users/"+created.Id, nil, nil)
@@ -310,55 +317,64 @@ func TestUpdateUser(t *testing.T) {
 	require.Equal(t, "Uruguay", *got.Country)
 	require.Nil(t, got.Surname, "fields not sent stay untouched")
 
-	status, _ = env.do(t, http.MethodPut, "/users/"+created.Id, internal.UserUpdate{}, nil)
+	status, _ = env.do(t, http.MethodPut, "/users/"+created.Id, internal.UserUpdate{}, as(u))
 	require.Equal(t, http.StatusBadRequest, status, "uid is required")
 
-	status, _ = env.do(t, http.MethodPut, "/users/000000000000000000000000", update, nil)
+	admin := newUser("admin-1", "admin@example.com")
+	env.signUp(t, admin, true)
+	status, _ = env.do(t, http.MethodPut, "/users/000000000000000000000000", update, as(admin))
 	require.Equal(t, http.StatusNotFound, status)
 }
 
 func TestDeleteUser(t *testing.T) {
 	env := newTestEnv(t)
-	created := env.signUp(t, newUser("uid-1", "student@example.com"), false)
+	u := newUser("uid-1", "student@example.com")
+	created := env.signUp(t, u, false)
+	admin := newUser("admin-1", "admin@example.com")
+	env.signUp(t, admin, true)
 
-	status, _ := env.do(t, http.MethodDelete, "/users/"+created.Id, nil, nil)
+	status, _ := env.do(t, http.MethodDelete, "/users/"+created.Id, nil, as(u))
 	require.Equal(t, http.StatusNoContent, status)
 
 	status, _ = env.do(t, http.MethodGet, "/users/"+created.Id, nil, nil)
 	require.Equal(t, http.StatusNotFound, status)
 
-	status, _ = env.do(t, http.MethodDelete, "/users/"+created.Id, nil, nil)
+	status, _ = env.do(t, http.MethodDelete, "/users/"+created.Id, nil, as(admin))
 	require.Equal(t, http.StatusNotFound, status, "deleting twice")
 }
 
 func TestMuteAndUnmute(t *testing.T) {
 	env := newTestEnv(t)
-	created := env.signUp(t, newUser("uid-1", "student@example.com"), false)
+	u := newUser("uid-1", "student@example.com")
+	created := env.signUp(t, u, false)
 
-	status, _ := env.do(t, http.MethodPut, "/notifications/"+created.Id+"/mute", nil, nil)
+	status, _ := env.do(t, http.MethodPut, "/notifications/"+created.Id+"/mute", nil, as(u))
 	require.Equal(t, http.StatusOK, status)
 	_, raw := env.do(t, http.MethodGet, "/users/"+created.Id, nil, nil)
 	require.True(t, decodeData[internal.AppUser](t, raw).MuteNotif)
 
-	status, _ = env.do(t, http.MethodPut, "/notifications/"+created.Id+"/unmute", nil, nil)
+	status, _ = env.do(t, http.MethodPut, "/notifications/"+created.Id+"/unmute", nil, as(u))
 	require.Equal(t, http.StatusOK, status)
 	_, raw = env.do(t, http.MethodGet, "/users/"+created.Id, nil, nil)
 	require.False(t, decodeData[internal.AppUser](t, raw).MuteNotif)
 
-	status, _ = env.do(t, http.MethodPut, "/notifications/000000000000000000000000/mute", nil, nil)
+	admin := newUser("admin-1", "admin@example.com")
+	env.signUp(t, admin, true)
+	status, _ = env.do(t, http.MethodPut, "/notifications/000000000000000000000000/mute", nil, as(admin))
 	require.Equal(t, http.StatusNotFound, status)
 }
 
 func TestPushNotificationSkipsMutedUsers(t *testing.T) {
 	env := newTestEnv(t)
 	a := env.signUp(t, newUser("uid-a", "a@example.com"), false)
-	b := env.signUp(t, newUser("uid-b", "b@example.com"), false)
+	userB := newUser("uid-b", "b@example.com")
+	b := env.signUp(t, userB, false)
 
-	status, _ := env.do(t, http.MethodPut, "/notifications/"+b.Id+"/mute", nil, nil)
+	status, _ := env.do(t, http.MethodPut, "/notifications/"+b.Id+"/mute", nil, as(userB))
 	require.Equal(t, http.StatusOK, status)
 
 	notif := internal.Notification{Title: "New exam", Message: "Algebra I", Users: []string{a.Id, b.Id}}
-	status, raw := env.do(t, http.MethodPost, "/notifications", notif, nil)
+	status, raw := env.do(t, http.MethodPost, "/notifications", notif, map[string]string{"X-Service-Key": testServiceKey})
 	require.Equal(t, http.StatusCreated, status, string(raw))
 
 	require.Len(t, env.tokens.sent, 1)
