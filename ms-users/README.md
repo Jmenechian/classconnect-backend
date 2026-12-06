@@ -10,7 +10,7 @@ Backend: microservicio para manejar usuarios
 
 ## Solución
 
-La solución planteada está desarrollada en **go**, utilizando la librería *gorilla-mux* para el manejo de rutas de la API y utilizando **mongoDB** para la base de datos.
+La solución planteada está desarrollada en **go**, utilizando la librería *gorilla/mux* para el manejo de rutas de la API y utilizando **mongoDB** para la base de datos.
 
 ## Requisitos
 
@@ -18,8 +18,16 @@ El proyecto se puede correr enteramente desde docker. Por lo tanto, el único re
 
 ## Testeo
 
+Los tests levantan el router HTTP real con `httptest` contra una base MongoDB real (una base nueva por test). Firebase y Brevo se reemplazan por fakes.
+
 ```
-docker-compose --env-file .env -f docker-compose.test.yml up -d --build
+docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from test
+```
+
+O directamente contra cualquier MongoDB:
+
+```
+MONGO_URI="mongodb://localhost:27017" go test ./...
 ```
 
 ## Instrucciones de ejecución

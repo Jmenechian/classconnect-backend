@@ -8,6 +8,12 @@ from enum import Enum
 from sqlalchemy import ForeignKeyConstraint, Enum as EnumDB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.exams.resolution import ExamQuestionResolution
+    from models.exams.questionOption import QuestionOption
+
 MULTIPLE_CHOICE_VALUE = "MULTIPLE_CHOICE"
 MULTIPLE_ANSWER_VALUE = "MULTIPLE_ANSWER"
 SINGLE_VALUE_VALUE = "SINGLE_VALUE"   

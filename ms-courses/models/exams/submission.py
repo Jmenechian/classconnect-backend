@@ -6,6 +6,13 @@ from sqlalchemy import ForeignKey, ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.enrollment import Enrollment
+    from models.exams.exam import Exam
+    from models.exams.resolution import ExamQuestionResolution
+
 class ExamSubmission(Base):
     """
     User ExamResolution model to be stored in the database

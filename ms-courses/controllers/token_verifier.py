@@ -1,4 +1,3 @@
-import logging
 import requests
 from fastapi import HTTPException
 
@@ -14,8 +13,6 @@ def verify_token(token: str):
     Raises an exception if the request fails.
     Returns user_id if valid
     """
-
-    logging.info(f"TOKEN RECEIVED FROM USER: {token}")
 
     headers = {
         "Token": token,

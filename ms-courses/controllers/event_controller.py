@@ -1,13 +1,9 @@
 from datetime import datetime
 from typing import Any
-from fastapi.exceptions import HTTPException
 from sqlalchemy.orm import Session
 
 from controllers.enrollment_controller import get_user
-from models.constants import AUXILIAR_TEACHER_ROLE
-from models.enrollment import Enrollment
 from models.event import EventBase, Event
-from models.module import ModuleBase
 
 
 def log_event(event: EventBase, db: Session):

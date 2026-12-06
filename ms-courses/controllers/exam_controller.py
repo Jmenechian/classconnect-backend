@@ -2,13 +2,13 @@ import os
 from datetime import datetime
 from typing import Optional
 from fastapi.exceptions import HTTPException
-from sqlalchemy import or_, not_
+from sqlalchemy import or_
 from controllers.enrollment_controller import get_course_students, get_course_teachers
 from controllers.notification_controller import send_notification
-from models.constants import ACTIVITY_CREATION_NOTIFICATION_TITLE, ACTIVITY_SUBMISSION_NOTIFICATION_TITLE, EXAM_CORRECTION_NOTIFICATION_TITLE, ACTIVITY_CORRECTION_NOTIFICATION_TITLE, EXAM_CREATION_NOTIFICATION_TITLE, EXAM_OR_ACTIVITY_CREATION_NOTIFICATION_TITLE, EXAM_SUBMISSION_NOTIFICATION_TITLE
+from models.constants import ACTIVITY_CREATION_NOTIFICATION_TITLE, ACTIVITY_SUBMISSION_NOTIFICATION_TITLE, EXAM_CORRECTION_NOTIFICATION_TITLE, ACTIVITY_CORRECTION_NOTIFICATION_TITLE, EXAM_CREATION_NOTIFICATION_TITLE, EXAM_SUBMISSION_NOTIFICATION_TITLE
 from models.course import Course
 from models.enrollment import Enrollment
-from models.exams.question import TEXT_ANSWER_VALUE, Question
+from models.exams.question import Question
 from models.exams.questionOption import QuestionOption
 from models.exams.exam import Exam
 from models.exams.resolution import ExamQuestionResolution
@@ -16,7 +16,7 @@ from models.exams.resolutionOption import ResolutionOption
 from models.exams.submission import ExamSubmission
 from models.responses import ExamResolutionResponse, ExamResponse, QuestionOptionResponse, QuestionResponse, ExamSubmissionResponse, ResolutionOptionResponse
 from models.base import CorrectionBase, ExamBase, ExamQuestionResolutionBase, ExamSubmissionBase, QuestionType, \
-    ResolutionOptionBase, CorrectionReducedBase, QuestionCorrectionBase
+    ResolutionOptionBase, QuestionCorrectionBase
 from models.error import not_found_error, submission_deadline_pased
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload
@@ -59,13 +59,13 @@ def add_exam(exam: ExamBase, db: Session):  # search how to detect invalid cours
         
         if db.in_transaction():
             # If already in transaction, just add and flush
-            logging.info(f"Adding exam (existing transaction)")
+            logging.info("Adding exam (existing transaction)")
             db.add(db_exam)
             db.flush() 
 
             if exam.questions:
                 for question in exam.questions:
-                    logging.info(f"Adding question")
+                    logging.info("Adding question")
 
                     model = question.model_dump()
                     model.pop("options")
@@ -79,7 +79,7 @@ def add_exam(exam: ExamBase, db: Session):  # search how to detect invalid cours
 
                     if question.options:
                         for option in question.options:
-                            logging.info(f"Adding question option")
+                            logging.info("Adding question option")
                             db_question_option = QuestionOption(**option.model_dump())
                             db_question_option.course_id = db_question.course_id
                             db_question_option.module_id = db_question.module_id
@@ -92,13 +92,13 @@ def add_exam(exam: ExamBase, db: Session):  # search how to detect invalid cours
         else:
             # Start new transaction
             with db.begin():
-                logging.info(f"Adding exam (new transaction)")
+                logging.info("Adding exam (new transaction)")
                 db.add(db_exam)
                 db.flush() 
 
                 if exam.questions:
                     for question in exam.questions:
-                        logging.info(f"Adding question")
+                        logging.info("Adding question")
 
                         model = question.model_dump()
                         model.pop("options")
@@ -112,7 +112,7 @@ def add_exam(exam: ExamBase, db: Session):  # search how to detect invalid cours
 
                         if question.options:
                             for option in question.options:
-                                logging.info(f"Adding question option")
+                                logging.info("Adding question option")
                                 db_question_option = QuestionOption(**option.model_dump())
                                 db_question_option.course_id = db_question.course_id
                                 db_question_option.module_id = db_question.module_id
@@ -129,14 +129,14 @@ def add_exam(exam: ExamBase, db: Session):  # search how to detect invalid cours
         logging.error(f"IntegrityError in add_exam: {str(e)}")
         content = not_found_error(
             detail=f"Integrity error: {str(e)}",
-            instance=f"/courses/exams"
+            instance="/courses/exams"
         )
         raise HTTPException(status_code=404, detail=content)
     except SQLAlchemyError as e:
         logging.error(f"SQLAlchemyError in add_exam: {str(e)}")
         content = not_found_error(
             detail=f"Database error: {str(e)}",
-            instance=f"/courses/exams"
+            instance="/courses/exams"
         )
         raise HTTPException(status_code=500, detail=content)
     
@@ -144,7 +144,7 @@ def add_exam(exam: ExamBase, db: Session):  # search how to detect invalid cours
         logging.error(f"Uncatched error in add_exam: {str(e)}")
         content = not_found_error(
             detail=f"Database error: {str(e)}",
-            instance=f"/courses/exams"
+            instance="/courses/exams"
         )
         raise HTTPException(status_code=500, detail=content)
 
@@ -194,7 +194,7 @@ def add_correction(correction: CorrectionBase, using_AI: bool, db: Session):
         pending_questions_for_correction = False
         while index < len(db_exam.questions) and not pending_questions_for_correction:
             if db_exam.questions[index].questionType == QuestionType.TEXT_ANSWER:
-                pending_questions_for_correction = not db_exam.questions[index].id in [ q.question_id for q in correction.questions_feedback ]
+                pending_questions_for_correction = db_exam.questions[index].id not in [ q.question_id for q in correction.questions_feedback ]
             index += 1
 
         if not pending_questions_for_correction:
@@ -206,18 +206,18 @@ def add_correction(correction: CorrectionBase, using_AI: bool, db: Session):
 
         return ExamResponse(id=exam.id, course_id=exam.course_id, module_id=exam.module_id, exam_name=exam.exam_name, description=exam.description)
 
-    except IntegrityError as e:
+    except IntegrityError:
         db.rollback()
         content = not_found_error(
             detail="Integrity error, check input.",
-            instance=f"/courses/corrections"
+            instance="/courses/corrections"
         )
         raise HTTPException(status_code=404, detail=content)
     except SQLAlchemyError as e:
         db.rollback()
         content = not_found_error(
             detail=f"Database error: {str(e)}",
-            instance=f"/courses/corrections"
+            instance="/courses/corrections"
         )
         raise HTTPException(status_code=500, detail=content)
     
@@ -226,7 +226,7 @@ def add_correction(correction: CorrectionBase, using_AI: bool, db: Session):
         db.rollback()
         content = not_found_error(
             detail=f"Uncatched error: {str(e)}",
-            instance=f"/courses/corrections"
+            instance="/courses/corrections"
         )
         raise HTTPException(status_code=500, detail=content)
 
@@ -656,7 +656,7 @@ def submit_exam(submit: ExamSubmissionBase, db: Session):
         model.pop("answered_questions", None) 
         db_exam = ExamSubmission(**model)
         
-        logging.info(f"Adding exam submission")
+        logging.info("Adding exam submission")
         db.add(db_exam)
         db.flush() 
 
@@ -669,7 +669,7 @@ def submit_exam(submit: ExamSubmissionBase, db: Session):
 
                 if question.options_chosen:
                     for option in question.options_chosen:
-                        logging.info(f"Adding question options chosen")
+                        logging.info("Adding question options chosen")
                         db.add(format_resolution_option(option=option, exam=db_exam, question=db_question))
             db.flush() 
 
@@ -678,18 +678,18 @@ def submit_exam(submit: ExamSubmissionBase, db: Session):
         submission = db.query(ExamSubmission).filter_by(user_id=db_exam.user_id, course_id=db_exam.course_id, module_id=db_exam.module_id, exam_id=db_exam.exam_id).first() 
         return ExamSubmissionResponse(user_id=submission.user_id, course_id=submission.course_id, module_id=submission.module_id, exam_id=submission.exam_id, submitted_date=submission.submitted_date)
 
-    except IntegrityError as e:
+    except IntegrityError:
         db.rollback()
         content = not_found_error(
             detail="Integrity error, check input.",
-            instance=f"/courses/exams"
+            instance="/courses/exams"
         )
         raise HTTPException(status_code=404, detail=content)
     except SQLAlchemyError as e:
         db.rollback()
         content = not_found_error(
             detail=f"Database error: {str(e)}",
-            instance=f"/courses/exams"
+            instance="/courses/exams"
         )
         raise HTTPException(status_code=500, detail=content)
     
@@ -698,7 +698,7 @@ def submit_exam(submit: ExamSubmissionBase, db: Session):
         logging.error(f"Uncatched error {str(e)}")
         content = not_found_error(
             detail=f"Database error: {str(e)}",
-            instance=f"/courses/exams"
+            instance="/courses/exams"
         )
         raise HTTPException(status_code=500, detail=content)
     
@@ -706,7 +706,7 @@ def auto_correct(submit: ExamSubmissionBase, db: Session):
     """
     Auto corrects questions of type != TEXT_ANSWER
     """
-    logging.info(f"Exam correction in progress")
+    logging.info("Exam correction in progress")
     db_exam = (
         db.query(Exam)
         .filter_by(course_id=submit.course_id, module_id=submit.module_id, id=submit.exam_id)

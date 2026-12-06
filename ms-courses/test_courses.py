@@ -1,18 +1,22 @@
 from datetime import datetime
-import json
 from fastapi.testclient import TestClient
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from controllers.utils import get_db
-from database.data import engine
 from models.constants import STUDENT_ROLE, MAIN_TEACHER_ROLE
 from models.course import Base
 from main import app
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from models.error import ErrorResponse
-from controllers.token_verifier import verify_token
 import os
+from datetime import timedelta
+
+# Course dates must start today or later, so build them relative to now
+# instead of hardcoding them (hardcoded dates break once they are in the past).
+_TODAY = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+DATE_START = (_TODAY + timedelta(days=30)).isoformat()
+DATE_FINISH = (_TODAY + timedelta(days=150)).isoformat()
 
 DB_USERNAME = os.environ["DB_USERNAME"]
 DB_PASSWORD = os.environ["DB_PASSWORD"]
@@ -71,7 +75,7 @@ def test_create_course(mock_get_user, mock_check_user_exists):
     assert response.status_code == 200
     response = client.get(f"/courses/subjects/?title={response.json()["data"]["title"]}")
     assert response.status_code == 200
-    response = client.get(f"/courses/subjects/")
+    response = client.get("/courses/subjects/")
     assert len(response.json()["data"]) > 0
 
     course_data = curso_ejemplo()
@@ -141,8 +145,8 @@ def curso_ejemplo():
         "description": "Descripcion de prueba",
         "quota": 94,
         "subject_id": 1,  # This will be overridden in the test
-        "date_start": "2026-06-08T00:00:00",
-        "date_finish": "2026-10-08T00:00:00",
+        "date_start": DATE_START,
+        "date_finish": DATE_FINISH,
         "user_id": "test_user_id"
     }
     return course_data
@@ -164,8 +168,8 @@ def test_create_course_with_extra_data(mock_get_user, mock_check_user_exists):
         "description": "Descripcion de prueba",
         "quota": 94,
         "subject_id": 1,
-        "date_start": "2026-06-08T00:00:00",
-        "date_finish": "2026-10-08T00:00:00",
+        "date_start": DATE_START,
+        "date_finish": DATE_FINISH,
         "user_id": "test_user_id",
         "comida": "Pollo",
     }
@@ -200,8 +204,8 @@ def test_create_course_with_different_id(mock_get_user, mock_check_user_exists):
         "description": "Descripcion de prueba",
         "quota": 94,
         "subject_id": 1,
-        "date_start": "2026-06-08T00:00:00",
-        "date_finish": "2026-10-08T00:00:00",
+        "date_start": DATE_START,
+        "date_finish": DATE_FINISH,
         "user_id": "test_user_id",
         "id": 999,
     }
@@ -699,7 +703,6 @@ def test_submit_and_correct_exam(mock_get_user, mock_check_user_exists, mock_ver
 
     for resolution in resolutions:
         question_id = resolution["question_id"]
-        answer = resolution["answer"]
         feedback = resolution["feedback"]
         points_earned = resolution["points_earned"]
 
@@ -1194,5 +1197,5 @@ def test_course_stats(mock_get_user_stats, mock_get_user, mock_check_user_exists
     assert response.status_code == 200
     assert response.json() == [{'Exam_name': 'Test Exam', 'average_grade': 2.5}, {'course_average': 2.5, 'num_students': 3, 'best_student': 'Unknown Student', 'best_student_grade': 3.75, 'worst_student': 'Unknown Student', 'worst_student_grade': 0.0, 'percentage_all_exams': 1.0, 'percentage_no_exams': 0.0, 'percentage_some_exams': 0.0, 'performance_distribution': {'excellent': 0, 'good': 0, 'regular': 0, 'bad': 3}}]
 
-    response = client.get(f"/courses/stats/global")
+    response = client.get("/courses/stats/global")
     assert response.status_code == 200

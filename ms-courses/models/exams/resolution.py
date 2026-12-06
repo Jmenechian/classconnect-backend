@@ -5,6 +5,13 @@ from models.constants import EXAM_QUESTION_TABLE_NAME, EXAM_RESOLUTION_TABLE_NAM
 from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.exams.submission import ExamSubmission
+    from models.exams.question import Question
+    from models.exams.resolutionOption import ResolutionOption
+
 class ExamQuestionResolution(Base):
     """
     User ExamResolution model to be stored in the database

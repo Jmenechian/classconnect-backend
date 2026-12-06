@@ -5,6 +5,11 @@ from models.exams.question import Question
 from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # imported only for type hints, avoids circular imports
+    from models.exams.resolutionOption import ResolutionOption
+
 class QuestionOption(Base):
     """
     Question Option model to be stored in the database
